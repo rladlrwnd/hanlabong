@@ -383,6 +383,30 @@ enum PDFLayout {
         }
     }
 
+    /// 표 칸마다 원본의 색칠된 상자가 칸 가운데를 덮고 있으면 그 색을 칸 배경으로
+    static func cellFills(_ run: TableRun, rows: [Row], fills: [PDFFill], page: Int) -> [DocumentCellFill] {
+        let onPage = fills.filter { $0.page == page }
+        guard !onPage.isEmpty else { return [] }
+        let map = mergeMap(occupancy(rows[run.rows], run.columns), count: run.columns.count)
+        var spans: [Int: ClosedRange<CGFloat>] = [:]
+        for (j, range) in run.columns.enumerated() {
+            let c = map[j]
+            spans[c] = spans[c].map { min($0.lowerBound, range.lowerBound)...max($0.upperBound, range.upperBound) } ?? range
+        }
+        var result: [DocumentCellFill] = []
+        for (r, row) in rows[run.rows].enumerated() {
+            let y = (row.top + row.bottom) / 2
+            for (c, span) in spans {
+                let point = CGPoint(x: (span.lowerBound + span.upperBound) / 2, y: y)
+                // 여러 상자가 겹치면 나중에 칠한 것(위에 있는 것)
+                if let fill = onPage.last(where: { $0.rect.contains(point) }) {
+                    result.append(DocumentCellFill(row: r, column: c, colorHex: fill.colorHex))
+                }
+            }
+        }
+        return result.sorted { ($0.row, $0.column) < ($1.row, $1.column) }
+    }
+
     // MARK: 그래프·도표
 
     private static let chartCharacters = CharacterSet(charactersIn: "0123456789.,%‰+-–—−~·:/()×①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳")
@@ -541,12 +565,12 @@ enum PDFLayout {
 
     /// 쪽마다 그래프(그림으로)·표를 찾아 덩어리로 만들고, 남은 글 줄과 함께 읽는 순서로 늘어놓는다.
     /// `raster`가 없으면(OCR 쪽·테스트) 그래프는 찾지 않는다.
-    static func flow(_ lines: [PDFLine], body: CGFloat, raster: ((Int) -> PageRaster?)?) -> [Item] {
+    static func flow(_ lines: [PDFLine], body: CGFloat, raster: ((Int) -> PageRaster?)?, fills: [PDFFill] = []) -> [Item] {
         var byPage: [Int: [PDFLine]] = [:]
         for line in lines { byPage[line.page, default: []].append(line) }
         var items: [Item] = []
         for page in byPage.keys.sorted() {
-            items += flowPage(byPage[page]!, page: page, body: body, raster: raster)
+            items += flowPage(byPage[page]!, page: page, body: body, raster: raster, fills: fills)
         }
         return items
     }
@@ -559,7 +583,7 @@ enum PDFLayout {
         var minX: CGFloat
     }
 
-    private static func flowPage(_ lines: [PDFLine], page: Int, body: CGFloat, raster: ((Int) -> PageRaster?)?) -> [Item] {
+    private static func flowPage(_ lines: [PDFLine], page: Int, body: CGFloat, raster: ((Int) -> PageRaster?)?, fills: [PDFFill]) -> [Item] {
         var used = Set<Int>()
         var placed: [Placed] = []
 
@@ -592,7 +616,12 @@ enum PDFLayout {
         for run in tables(in: pageRows, body: body) {
             let members = pageRows[run.rows].flatMap(\.members)
             used.formUnion(members)
-            let block = DocumentParagraph(runs: [], table: cells(run, rows: pageRows))
+            var block = DocumentParagraph(runs: [], table: cells(run, rows: pageRows))
+            // 머리줄은 굵게 두되, 원본에 없는 회색 배경은 깔지 않는다. 원본 칸 배경은 그대로
+            var layout = DocumentTableLayout(headerRows: 1)
+            layout.shadeHeader = false
+            layout.cellFills = cellFills(run, rows: pageRows, fills: fills, page: page)
+            block.tableLayout = layout
             placed.append(Placed(item: .block(block, page: page), first: members.min()!,
                                  top: pageRows[run.rows.lowerBound].top, bottom: pageRows[run.rows.upperBound - 1].bottom,
                                  minX: run.columns.first!.lowerBound))

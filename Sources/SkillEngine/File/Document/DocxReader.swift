@@ -71,12 +71,29 @@ enum DocxReader {
         var after: Double?
         var line: Double?
         var lineRule: String?
+        var right: Double?
+        /// 문단 배경색 "RRGGBB"와 위·아래 테두리(pt): 배경과 같은 색이면 띠 여백, 다르면 구분선
+        var shade: String?
+        var borderTop: (color: String, size: Double, space: Double)?
+        var borderBottom: (color: String, size: Double, space: Double)?
 
         init(_ pPr: OXNode?) {
             guard let pPr else { return }
             jc = pPr.child("jc")?.attr("val")
+            if let fill = pPr.child("shd")?.attr("fill")?.uppercased(), fill.count == 6, fill != "FFFFFF", fill != "AUTO", UInt32(fill, radix: 16) != nil {
+                shade = fill
+            }
+            func edge(_ name: String) -> (String, Double, Double)? {
+                guard let node = pPr.child("pBdr")?.child(name), let val = node.attr("val"), val != "nil", val != "none" else { return nil }
+                var color = (node.attr("color") ?? "000000").uppercased()
+                if color == "AUTO" || color.count != 6 { color = "000000" }
+                return (color, (node.attr("sz").flatMap(Double.init) ?? 4) / 8, node.attr("space").flatMap(Double.init) ?? 0)
+            }
+            borderTop = edge("top")
+            borderBottom = edge("bottom")
             if let ind = pPr.child("ind") {
                 left = (ind.attr("left") ?? ind.attr("start")).flatMap(Double.init).map { $0 / 20 }
+                right = (ind.attr("right") ?? ind.attr("end")).flatMap(Double.init).map { $0 / 20 }
                 if let h = ind.attr("hanging").flatMap(Double.init) { first = -h / 20 }
                 else if let f = ind.attr("firstLine").flatMap(Double.init) { first = f / 20 }
             }
@@ -92,7 +109,10 @@ enum DocxReader {
         mutating func fill(_ other: ParaProps) {
             jc = jc ?? other.jc
             left = left ?? other.left
+            right = right ?? other.right
             first = first ?? other.first
+            shade = shade ?? other.shade
+            if borderTop == nil && borderBottom == nil { borderTop = other.borderTop; borderBottom = other.borderBottom }
             before = before ?? other.before
             after = after ?? other.after
             if line == nil { line = other.line; lineRule = other.lineRule }
@@ -102,6 +122,7 @@ enum DocxReader {
         var indentOnly: ParaProps {
             var copy = self
             copy.jc = nil; copy.before = nil; copy.after = nil; copy.line = nil; copy.lineRule = nil
+            copy.right = nil; copy.shade = nil; copy.borderTop = nil; copy.borderBottom = nil
             return copy
         }
     }
@@ -597,6 +618,19 @@ enum DocxReader {
                 }
                 if let left = props.left, left != 0 { out.leftIndent = CGFloat(left) }
                 if let first = props.first, first != 0 { out.firstLineIndent = CGFloat(first) }
+                if let right = props.right, right > 0 { out.rightIndent = CGFloat(right) }
+                if let shade = props.shade {
+                    // 배경과 같은 색 테두리는 띠의 위·아래 여백(한라봉이 쓴 워드가 이렇게 띠 두께를 낸다)
+                    let top = props.borderTop?.color == shade ? props.borderTop?.space ?? 0 : 0
+                    let bottom = props.borderBottom?.color == shade ? props.borderBottom?.space ?? 0 : 0
+                    out.shading = DocumentShading(colorHex: shade, padTop: CGFloat(top), padBottom: CGFloat(bottom), fullWidth: false)
+                }
+                if let line = props.borderTop, line.color != props.shade {
+                    out.ruleAbove = DocumentRule(colorHex: line.color, width: CGFloat(line.size), gap: CGFloat(line.space), fullWidth: false)
+                }
+                if let line = props.borderBottom, line.color != props.shade {
+                    out.ruleBelow = DocumentRule(colorHex: line.color, width: CGFloat(line.size), gap: CGFloat(line.space), fullWidth: false)
+                }
                 out.spaceBefore = props.before.map { CGFloat($0) }
                 out.spaceAfter = props.after.map { CGFloat($0) }
                 if let line = props.line, line > 0 {
@@ -986,10 +1020,12 @@ enum DocxReader {
             var headerFlags: [Bool] = []
             var cellBorders = false
             var cellWidths: [[Double]] = []
+            var cellFills: [DocumentCellFill] = []
             for tr in tbl.children("tr") {
                 guard rows.count < 20_000 else { break }     // 줄·칸 상한(이상한 파일이 수십억 칸을 만들지 않게)
                 var row: [String] = []
                 var info: [(col: Int, span: Int, merge: String?)] = []
+                let rowNumber = rows.count
                 var widths: [Double] = []
                 if let before = tr.child("trPr")?.child("gridBefore")?.attr("val").flatMap(Int.init), before > 0 {
                     row += Array(repeating: "", count: min(before, 200))
@@ -1006,6 +1042,9 @@ enum DocxReader {
                     var merge: String?
                     if let vMerge = tcPr?.child("vMerge") { merge = vMerge.attr("val") == "restart" ? "restart" : "continue" }
                     info.append((col, span, merge))
+                    if let fill = tcPr?.child("shd")?.attr("fill")?.uppercased(), fill.count == 6, fill != "FFFFFF", UInt32(fill, radix: 16) != nil {
+                        cellFills.append(DocumentCellFill(row: rowNumber, column: col, colorHex: fill))
+                    }
                     if DocxReader.hasBorders(tcPr?.child("tcBorders")) == true { cellBorders = true }
                     if let w = tcPr?.child("tcW"), w.attr("type") != "auto", let v = w.attr("w").flatMap(Double.init), v > 0 { widths.append(v) } else { widths.append(0) }
                 }
@@ -1018,6 +1057,9 @@ enum DocxReader {
                 headerFlags.append(tr.child("trPr")?.child("tblHeader") != nil)
             }
             var layout = DocumentTableLayout(headerRows: 0, borders: true)
+            // 칸 배경은 문서에 적힌 그대로(없는 회색을 머리줄에 깔지 않는다)
+            layout.shadeHeader = false
+            layout.cellFills = cellFills
             let columns = rows.map(\.count).max() ?? 0
 
             // 합친 칸

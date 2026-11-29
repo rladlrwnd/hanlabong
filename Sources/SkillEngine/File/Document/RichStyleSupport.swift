@@ -12,6 +12,8 @@ public extension NSAttributedString.Key {
     /// 문단 위·아래 구분선(DocumentRule). PDF로 그릴 때 선을 긋는다
     static let hanlabongRuleAbove = NSAttributedString.Key("HanlabongRuleAbove")
     static let hanlabongRuleBelow = NSAttributedString.Key("HanlabongRuleBelow")
+    /// 문단 배경(DocumentShading). 화면에서는 글자 뒤에 그 색을 깔고, PDF로 그릴 때 문단 폭으로 칠한다
+    static let hanlabongShading = NSAttributedString.Key("HanlabongShading")
 }
 
 enum RichStyle {
@@ -118,6 +120,7 @@ enum RichStyle {
         // 구분선이 차지하는 자리(한글에서도 문단 선은 그만큼 자리를 차지한다)
         if let rule = p.ruleBelow { style.paragraphSpacing += rule.gap + rule.width }
         if let rule = p.ruleAbove { style.paragraphSpacingBefore += rule.gap + rule.width }
+        if let shading = p.shading { style.paragraphSpacingBefore += shading.padTop; style.paragraphSpacing += shading.padBottom }
         return style
     }
 

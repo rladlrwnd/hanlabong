@@ -103,6 +103,8 @@ public enum RichDocumentEditing {
         var widthType: NSTextBlock.ValueType?
         var header: Bool
         var bordered: Bool
+        /// 칸 배경색 "RRGGBB"
+        var fill: String? = nil
     }
 
     private struct TableInProgress {
@@ -219,6 +221,15 @@ public enum RichDocumentEditing {
             }
             layout.headerRows = header
             layout.borders = cells.isEmpty || cells.contains { $0.bordered }
+            // 칸 배경은 화면에 보이던 색 그대로 저장한다(옛 방식처럼 머리줄을 회색으로 바꾸지 않게)
+            let fills = cells.compactMap { cell in cell.fill.map { DocumentCellFill(row: cell.row, column: cell.col, colorHex: $0) } }
+            // 머리줄 칸에만 화면 기본 회색이 깔렸으면 옛 방식(머리줄 회색) 그대로
+            let defaultGray = RichStyle.hex(of: NSColor(white: 0.92, alpha: 1))
+            let oldStyle = fills.allSatisfy { $0.row < header && $0.colorHex == defaultGray }
+            if !fills.isEmpty && !oldStyle {
+                layout.cellFills = fills.sorted { ($0.row, $0.column) < ($1.row, $1.column) }
+                layout.shadeHeader = false
+            }
             return layout == DocumentTableLayout(headerRows: 1) ? nil : layout
         }
 
@@ -234,7 +245,8 @@ public enum RichDocumentEditing {
                 table!.cells.append(TableCell(
                     row: block.startingRow, col: block.startingColumn, rowSpan: max(1, block.rowSpan), colSpan: max(1, block.columnSpan),
                     text: text, width: value > 0 ? value : nil, widthType: value > 0 ? block.valueType(for: .width) : nil,
-                    header: block.backgroundColor != nil, bordered: block.width(for: .border, edge: .minX) > 0))
+                    header: block.backgroundColor != nil, bordered: block.width(for: .border, edge: .minX) > 0,
+                    fill: RichStyle.hex(of: block.backgroundColor)))
             }
         }
 
@@ -287,6 +299,10 @@ public enum RichDocumentEditing {
             // 2) 문단 모양: 제목 단계 + 정렬·들여쓰기·간격
             let level = headingLevel(of: pieces)
             let paragraphStyle = attributed.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle
+            // writer가 단 문단 배경·구분선 표시(편집 화면을 거쳐 저장해도 잃지 않게)
+            let shading = attributed.attribute(.hanlabongShading, at: range.location, effectiveRange: nil) as? DocumentShading
+            let ruleAbove = attributed.attribute(.hanlabongRuleAbove, at: range.location, effectiveRange: nil) as? DocumentRule
+            let ruleBelow = attributed.attribute(.hanlabongRuleBelow, at: range.location, effectiveRange: nil) as? DocumentRule
             let baseSize = RichStyle.headingSize(level: level, body: bodySize)
 
             // 3) 조각을 덩어리로
@@ -297,6 +313,13 @@ public enum RichDocumentEditing {
                 guard merged.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { return }
                 var paragraph = DocumentParagraph(runs: merged, headingLevel: level)
                 Self.applyShape(of: paragraphStyle, heading: level != nil, to: &paragraph)
+                paragraph.shading = shading
+                paragraph.ruleAbove = ruleAbove
+                paragraph.ruleBelow = ruleBelow
+                // 화면에서 띠·선 자리로 더했던 문단 간격은 빼서 원래 값으로
+                if let s = shading { paragraph.spaceBefore = paragraph.spaceBefore.map { max(0, $0 - s.padTop) }; paragraph.spaceAfter = paragraph.spaceAfter.map { max(0, $0 - s.padBottom) } }
+                if let r = ruleAbove { paragraph.spaceBefore = paragraph.spaceBefore.map { max(0, $0 - r.gap - r.width) } }
+                if let r = ruleBelow { paragraph.spaceAfter = paragraph.spaceAfter.map { max(0, $0 - r.gap - r.width) } }
                 out.add(paragraph)
             }
             for piece in pieces {

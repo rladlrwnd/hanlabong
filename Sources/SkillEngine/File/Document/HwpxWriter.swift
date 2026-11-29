@@ -24,10 +24,14 @@ enum HwpxWriter {
         var hangul = 0
     }
 
-    /// 문단 위·아래 선
+    /// 문단 위·아래 선·배경, 표 칸 테두리·배경(번호를 쓰는 대로 매긴다)
     private struct BorderKey: Hashable {
         var top: Line?
         var bottom: Line?
+        /// 표 칸: 네 면 가는 회색 실선
+        var box = false
+        /// 배경색 "#RRGGBB"
+        var fill: String?
         struct Line: Hashable { var color: String; var width: String }
     }
 
@@ -127,14 +131,17 @@ enum HwpxWriter {
             key.intent = clampedInt(paragraph.firstLineIndent * 100, -10_000_000...10_000_000)
             key.left = clampedInt(paragraph.leftIndent * 100, -10_000_000...10_000_000)
             key.right = clampedInt(max(0, paragraph.rightIndent) * 100, 0...10_000_000)
-            if paragraph.ruleAbove != nil || paragraph.ruleBelow != nil {
+            if paragraph.ruleAbove != nil || paragraph.ruleBelow != nil || paragraph.shading != nil {
                 func line(_ rule: DocumentRule?) -> BorderKey.Line? {
                     rule.map { BorderKey.Line(color: "#" + $0.colorHex.uppercased(), width: HwpxWriter.borderWidth($0.width)) }
                 }
-                key.border = border(BorderKey(top: line(paragraph.ruleAbove), bottom: line(paragraph.ruleBelow)))
-                key.borderTop = clampedInt((paragraph.ruleAbove?.gap ?? 0) * 100, 0...1_000_000)
-                key.borderBottom = clampedInt((paragraph.ruleBelow?.gap ?? 0) * 100, 0...1_000_000)
-                key.ignoreMargin = (paragraph.ruleAbove ?? paragraph.ruleBelow)?.fullWidth ?? false
+                let shading = paragraph.shading
+                key.border = border(BorderKey(top: line(paragraph.ruleAbove), bottom: line(paragraph.ruleBelow),
+                                              fill: shading.map { "#" + $0.colorHex.uppercased() }))
+                // 글자와 테두리(배경 끝) 사이 거리: 배경 띠의 위·아래 여백, 선이면 선까지 거리
+                key.borderTop = clampedInt(max(paragraph.ruleAbove?.gap ?? 0, shading?.padTop ?? 0) * 100, 0...1_000_000)
+                key.borderBottom = clampedInt(max(paragraph.ruleBelow?.gap ?? 0, shading?.padBottom ?? 0) * 100, 0...1_000_000)
+                key.ignoreMargin = shading?.fullWidth ?? (paragraph.ruleAbove ?? paragraph.ruleBelow)?.fullWidth ?? false
             }
             key.prev = clampedInt((paragraph.spaceBefore ?? 0) * 100, 0...10_000_000)
             key.next = clampedInt((paragraph.spaceAfter ?? 8) * 100, 0...10_000_000)
@@ -225,14 +232,16 @@ enum HwpxWriter {
         }
         let gray = "<hc:fillBrush><hc:winBrush faceColor=\"#EDEDED\" hatchColor=\"#999999\" alpha=\"0\"/></hc:fillBrush>"
         let tableBorders = cellFill(2, fill: "", lines: true) + cellFill(3, fill: gray, lines: true) + cellFill(4, fill: gray, lines: false)
-        /// 문단 위·아래 선
+        /// 문단 위·아래 선·배경, 배경 있는 표 칸
         func paragraphFill(_ id: Int, _ key: BorderKey) -> String {
             func edge(_ name: String, _ line: BorderKey.Line?) -> String {
-                line.map { "<hh:\(name) type=\"SOLID\" width=\"\($0.width)\" color=\"\($0.color)\"/>" } ?? "<hh:\(name) type=\"NONE\" width=\"0.1 mm\" color=\"#000000\"/>"
+                if key.box { return side(name, "SOLID") }
+                return line.map { "<hh:\(name) type=\"SOLID\" width=\"\($0.width)\" color=\"\($0.color)\"/>" } ?? "<hh:\(name) type=\"NONE\" width=\"0.1 mm\" color=\"#000000\"/>"
             }
+            let brush = key.fill.map { "<hc:fillBrush><hc:winBrush faceColor=\"\($0)\" hatchColor=\"#999999\" alpha=\"0\"/></hc:fillBrush>" } ?? ""
             return "<hh:borderFill id=\"\(id)\" threeD=\"0\" shadow=\"0\" centerLine=\"NONE\" breakCellSeparateLine=\"0\"><hh:slash type=\"NONE\" Crooked=\"0\" isCounter=\"0\"/><hh:backSlash type=\"NONE\" Crooked=\"0\" isCounter=\"0\"/>"
                 + edge("leftBorder", nil) + edge("rightBorder", nil) + edge("topBorder", key.top) + edge("bottomBorder", key.bottom)
-                + "<hh:diagonal type=\"SOLID\" width=\"0.1 mm\" color=\"#000000\"/></hh:borderFill>"
+                + "<hh:diagonal type=\"SOLID\" width=\"0.1 mm\" color=\"#000000\"/>" + brush + "</hh:borderFill>"
         }
         let paragraphBorders = styles.borders.enumerated().map { paragraphFill(Styles.firstBorderID + $0.offset, $0.element) }.joined()
         return """
@@ -323,7 +332,9 @@ enum HwpxWriter {
                     let content = line.isEmpty ? "<hp:t/>" : "<hp:t>\(textXML(line))</hp:t>"
                     cell += "<hp:p id=\"\(ids.make())\" paraPrIDRef=\"1\" styleIDRef=\"0\" pageBreak=\"0\" columnBreak=\"0\" merged=\"0\"><hp:run charPrIDRef=\"\(charPr)\">\(content)</hp:run></hp:p>"
                 }
-                let fill = borders ? (header ? 3 : 2) : (header ? 4 : 1)
+                // 칸 배경: 원본 칸 배경, 없으면 옛 방식(머리줄 옅은 회색)을 켠 표의 머리줄만
+                let hex = layout?.fill(row: rowIndex, column: column) ?? (header && (layout?.shadeHeader ?? true) ? "EDEDED" : nil)
+                let fill = hex.map { styles.border(BorderKey(box: borders, fill: "#" + $0.uppercased())) } ?? (borders ? 2 : 1)
                 let span = origin[rowIndex * count + column]
                 xml += "<hp:tc name=\"\" header=\"\(header ? 1 : 0)\" hasMargin=\"0\" protect=\"0\" editable=\"0\" dirty=\"0\" borderFillIDRef=\"\(fill)\">"
                 xml += "<hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"CENTER\" linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"0\" textHeight=\"0\" hasTextRef=\"0\" hasNumRef=\"0\">\(cell)</hp:subList>"

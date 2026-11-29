@@ -66,6 +66,7 @@ enum HwpxReader {
         var right: CGFloat?
         var ruleAbove: DocumentRule?
         var ruleBelow: DocumentRule?
+        var shading: DocumentShading?
         var prev: CGFloat?
         var next: CGFloat?
         var lineType = "PERCENT"
@@ -87,6 +88,7 @@ enum HwpxReader {
         var faces: [String: [String: String]] = [:]       // 언어 → 글꼴 번호 → 이름
         var borderFills: [String: Bool] = [:]             // 테두리·배경 번호 → 선이 하나라도 있는가
         var edgeLines: [String: (top: DocumentRule?, bottom: DocumentRule?)] = [:]   // 테두리 번호 → 위·아래 선(문단 선용)
+        var fillColors: [String: String] = [:]           // 테두리·배경 번호 → 배경색 "RRGGBB"(흰색·없음은 빼고)
         var binaryItems: [String: String] = [:]          // 그림 번호 → 패키지 안 경로
         var blocks = ReaderBlocks()
         var pageSize: CGSize?
@@ -157,6 +159,10 @@ enum HwpxReader {
                     return DocumentRule(colorHex: color.count == 6 ? color : "000000", width: CGFloat(mm * 72 / 25.4))
                 }
                 if edge("leftBorder") == nil && edge("rightBorder") == nil { edgeLines[id] = (edge("topBorder"), edge("bottomBorder")) }
+                if var face = node.firstDescendant("winBrush")?.attr("faceColor")?.uppercased(), face.hasPrefix("#") {
+                    face.removeFirst()
+                    if face.count == 6, face != "FFFFFF" { fillColors[id] = face }
+                }
             }
             for node in chars {
                 guard let id = node.attr("id") else { continue }
@@ -207,13 +213,17 @@ enum HwpxReader {
                     shape.prev = value("prev")
                     shape.next = value("next")
                 }
-                // 문단 위·아래 선(왼쪽·오른쪽 선까지 있는 상자 테두리는 선으로 옮기지 않는다)
-                if let border = node.child("border"), let fill = border.attr("borderFillIDRef"), let lines = edgeLines[fill],
-                   lines.top != nil || lines.bottom != nil {
+                // 문단 위·아래 선(왼쪽·오른쪽 선까지 있는 상자 테두리는 선으로 옮기지 않는다)과 문단 배경
+                if let border = node.child("border"), let fill = border.attr("borderFillIDRef") {
                     func pt(_ name: String) -> CGFloat { CGFloat(border.attr(name).flatMap(Double.init) ?? 0) / 100 }
                     let full = border.attr("ignoreMargin") == "1"
-                    shape.ruleAbove = lines.top.map { var r = $0; r.gap = pt("offsetTop"); r.fullWidth = full; return r }
-                    shape.ruleBelow = lines.bottom.map { var r = $0; r.gap = pt("offsetBottom"); r.fullWidth = full; return r }
+                    if let lines = edgeLines[fill], lines.top != nil || lines.bottom != nil {
+                        shape.ruleAbove = lines.top.map { var r = $0; r.gap = pt("offsetTop"); r.fullWidth = full; return r }
+                        shape.ruleBelow = lines.bottom.map { var r = $0; r.gap = pt("offsetBottom"); r.fullWidth = full; return r }
+                    }
+                    if let color = fillColors[fill] {
+                        shape.shading = DocumentShading(colorHex: color, padTop: pt("offsetTop"), padBottom: pt("offsetBottom"), fullWidth: full)
+                    }
                 }
                 if let (line, doubled) = Self.shapeNode(node, "lineSpacing"), let v = line.attr("value").flatMap(Double.init) {
                     shape.known = true
@@ -290,6 +300,7 @@ enum HwpxReader {
             paragraph.rightIndent = max(0, shape.right ?? 0)
             paragraph.ruleAbove = shape.ruleAbove
             paragraph.ruleBelow = shape.ruleBelow
+            paragraph.shading = shape.shading
             paragraph.firstLineIndent = shape.intent ?? 0
             paragraph.spaceBefore = shape.prev
             paragraph.spaceAfter = shape.next
@@ -593,7 +604,7 @@ enum HwpxReader {
         // MARK: 표
 
         func table(_ tbl: OXNode) -> (rows: [[String]], layout: DocumentTableLayout, images: [DocumentImage]) {
-            struct Cell { var row: Int, col: Int, rowSpan: Int, colSpan: Int, width: Double?, text: String, header: Bool, border: Bool? }
+            struct Cell { var row: Int, col: Int, rowSpan: Int, colSpan: Int, width: Double?, text: String, header: Bool, border: Bool?; var fill: String? = nil }
             var cells: [Cell] = []
             var images: [DocumentImage] = []
             var rowIndex = 0
@@ -615,7 +626,8 @@ enum HwpxReader {
                     images += cellImages
                     let width = tc.child("cellSz")?.attr("width").flatMap(Double.init)
                     cells.append(Cell(row: row, col: col, rowSpan: min(rowSpan, 20_000), colSpan: min(colSpan, 1_000), width: width, text: text,
-                                      header: tc.attr("header") == "1", border: tc.attr("borderFillIDRef").flatMap { borderFills[$0] }))
+                                      header: tc.attr("header") == "1", border: tc.attr("borderFillIDRef").flatMap { borderFills[$0] },
+                                      fill: tc.attr("borderFillIDRef").flatMap { fillColors[$0] }))
                     maxRow = max(maxRow, row + 1)
                     maxCol = max(maxCol, col + 1)
                 }
@@ -662,6 +674,9 @@ enum HwpxReader {
                 headerRows += 1
             }
             layout.headerRows = headerRows >= rowCount ? 0 : headerRows
+            // 칸 배경은 문서에 적힌 그대로(없는 회색을 머리줄에 깔지 않는다)
+            layout.shadeHeader = false
+            layout.cellFills = cells.compactMap { cell in cell.fill.map { DocumentCellFill(row: cell.row, column: cell.col, colorHex: $0) } }
             // 테두리: 표와 모든 칸의 테두리·배경 모양에 선이 하나도 없으면 테두리 없는 표(모양 정보를 못 읽으면 있는 걸로)
             if !borderFills.isEmpty {
                 let known = ([tableBorder] + cells.map(\.border))

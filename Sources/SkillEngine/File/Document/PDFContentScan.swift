@@ -31,9 +31,18 @@ struct PDFRule: Equatable {
     var colorHex: String
 }
 
+/// 색칠된 상자(글 뒤 배경 띠·칸 배경)
+struct PDFFill: Equatable {
+    var page: Int
+    /// 쪽 위쪽이 0인 좌표
+    var rect: CGRect
+    var colorHex: String
+}
+
 struct PDFPageScan {
     var pieces: [PDFTextPiece] = []
     var rules: [PDFRule] = []
+    var fills: [PDFFill] = []
 }
 
 enum PDFContentScan {
@@ -51,7 +60,7 @@ enum PDFContentScan {
         let scanner = CGPDFScannerCreate(stream, table, Unmanaged.passUnretained(state).toOpaque())
         defer { CGPDFScannerRelease(scanner) }
         CGPDFScannerScan(scanner)
-        return PDFPageScan(pieces: state.pieces, rules: state.rules)
+        return PDFPageScan(pieces: state.pieces, rules: state.rules, fills: state.fills)
     }
 
     // MARK: 글꼴 이름
@@ -65,6 +74,11 @@ enum PDFContentScan {
     }
 
     static func isBold(_ name: String) -> Bool {
+        // 가변 글꼴 인스턴스 이름(".SFNS-Regular_wdth_…_wght2BC0000"): wght 뒤 16진수 >> 16 이 굵기(700 = 굵게)
+        if let range = name.range(of: #"wght([0-9A-Fa-f]+)"#, options: .regularExpression) {
+            let digits = name[range].dropFirst(4)
+            if let value = UInt64(digits, radix: 16) { return (value >> 16) >= 600 }
+        }
         let n = name.lowercased()
         return ["bold", "heavy", "black", "semibold", "demi"].contains { n.contains($0) }
     }
@@ -130,6 +144,7 @@ enum PDFContentScan {
         var stream: CGPDFContentStreamRef?
         var pieces: [PDFTextPiece] = []
         var rules: [PDFRule] = []
+        var fills: [PDFFill] = []
 
         // 그래픽 상태
         struct Graphics {
@@ -206,11 +221,26 @@ enum PDFContentScan {
                 }
             }
             if filled {
-                for rect in rects {
+                // 칠한 도형: 사각형(re)마다, 그리고 선(m·l·h)으로 둘러싼 도형은 네모 테두리를 하나의 상자로 본다
+                var shapes: [CGRect] = rects.map { rect in
                     let p = toPage(CGPoint(x: rect.minX, y: rect.minY)), q = toPage(CGPoint(x: rect.maxX, y: rect.maxY))
-                    let height = abs(p.y - q.y), length = abs(p.x - q.x)
-                    guard height > 0, height <= 3, length >= 20 else { continue }
-                    rules.append(PDFRule(page: page, y: (p.y + q.y) / 2, minX: min(p.x, q.x), maxX: max(p.x, q.x), width: height, colorHex: graphics.fill))
+                    return CGRect(x: min(p.x, q.x), y: min(p.y, q.y), width: abs(p.x - q.x), height: abs(p.y - q.y))
+                }
+                if path.count >= 3 {
+                    let points = path.flatMap { [toPage($0.0), toPage($0.1)] }
+                    let xs = points.map(\.x), ys = points.map(\.y)
+                    // 모든 변이 가로·세로인 도형만(둥근 모서리·사선 도형은 그림이다)
+                    if path.allSatisfy({ abs($0.0.x - $0.1.x) < 0.5 || abs($0.0.y - $0.1.y) < 0.5 }) {
+                        shapes.append(CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!))
+                    }
+                }
+                let pageArea = box.width * box.height
+                for shape in shapes where shape.width >= 20 {
+                    if shape.height > 0, shape.height <= 3 {
+                        rules.append(PDFRule(page: page, y: shape.midY, minX: shape.minX, maxX: shape.maxX, width: shape.height, colorHex: graphics.fill))
+                    } else if shape.height > 3, graphics.fill != "FFFFFF", shape.width * shape.height < pageArea * 0.9 {
+                        fills.append(PDFFill(page: page, rect: shape, colorHex: graphics.fill))
+                    }
                 }
             }
         }

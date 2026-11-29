@@ -191,12 +191,27 @@ enum DocxWriter {
         }
     }
 
+    /// 칸 배경: 원본 칸 배경이 있으면 그 색, 없으면 옛 방식(머리줄 옅은 회색)을 켠 표의 머리줄만
+    private static func cellShading(_ layout: DocumentTableLayout?, row: Int, column: Int, header: Bool) -> String {
+        if let hex = layout?.fill(row: row, column: column) { return #"<w:shd w:val="clear" w:color="auto" w:fill="\#(hex)"/>"# }
+        if header, layout?.shadeHeader ?? true { return #"<w:shd w:val="clear" w:color="auto" w:fill="EDEDED"/>"# }
+        return ""
+    }
+
     /// 문단 속성(순서는 스키마대로: 스타일, 쪽 나눔, 간격, 들여쓰기, 정렬)
     private static func paragraphProperties(_ paragraph: DocumentParagraph) -> String {
         var xml = ""
         if let level = paragraph.headingLevel { xml += #"<w:pStyle w:val="Heading\#(level)"/>"# }
         if paragraph.pageBreakBefore { xml += "<w:pageBreakBefore/>" }
-        if paragraph.ruleAbove != nil || paragraph.ruleBelow != nil {
+        if let shading = paragraph.shading {
+            // 문단 배경: 배경과 같은 색 위·아래 테두리로 띠 두께(글자 위·아래 여백)를 낸다(워드는 배경을 테두리 안쪽까지 칠한다)
+            func pad(_ name: String, _ value: CGFloat) -> String {
+                value < 0.5 ? "" : #"<w:\#(name) w:val="single" w:sz="2" w:space="\#(min(max(Int(value.rounded()), 0), 31))" w:color="\#(shading.colorHex)"/>"#
+            }
+            let edges = pad("top", shading.padTop) + pad("bottom", shading.padBottom)
+            if !edges.isEmpty { xml += "<w:pBdr>" + edges + "</w:pBdr>" }
+            xml += #"<w:shd w:val="clear" w:color="auto" w:fill="\#(shading.colorHex)"/>"#
+        } else if paragraph.ruleAbove != nil || paragraph.ruleBelow != nil {
             // 문단 위·아래 선: 굵기는 1/8pt, 글자와의 거리는 pt(워드 한도 31pt)
             func edge(_ name: String, _ rule: DocumentRule?) -> String {
                 guard let rule else { return "" }
@@ -357,7 +372,7 @@ enum DocxWriter {
                 let text = (!continued && column < row.count) ? row[column] : ""
                 xml += #"<w:tc><w:tcPr><w:tcW w:w="\#(cellWidth)" w:type="dxa"/>"#
                     + (span > 1 ? #"<w:gridSpan w:val="\#(span)"/>"# : "") + merge
-                    + (header ? #"<w:shd w:val="clear" w:color="auto" w:fill="EDEDED"/>"# : "") + "</w:tcPr>"
+                    + cellShading(layout, row: rowIndex, column: column, header: header) + "</w:tcPr>"
                 for line in text.components(separatedBy: "\n") {
                     xml += #"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="252" w:lineRule="auto"/></w:pPr>"#
                     if !line.isEmpty {

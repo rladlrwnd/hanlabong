@@ -488,6 +488,11 @@ public enum RichDocumentWriter {
             if let level { marks[.hanlabongHeading] = level } else { marks[.hanlabongPlainBody] = true }
             if let rule = paragraph.ruleAbove { marks[.hanlabongRuleAbove] = rule }
             if let rule = paragraph.ruleBelow { marks[.hanlabongRuleBelow] = rule }
+            if let shading = paragraph.shading {
+                marks[.hanlabongShading] = shading
+                // 화면(편집 창)에서도 띠 색이 보이게 글자 뒤에 깐다(흰 글자가 흰 종이에 묻히지 않게)
+                if let color = RichStyle.color(hex: shading.colorHex) { marks[.backgroundColor] = color }
+            }
             let style = RichStyle.paragraphStyle(for: paragraph, heading: level != nil)
             for run in paragraph.runs {
                 out.append(NSAttributedString(string: run.text, attributes: RichStyle.attributes(
@@ -524,7 +529,9 @@ public enum RichDocumentWriter {
                     let covered = c..<(c + (span?.columns ?? 1))
                     block.setValue(percents[covered].reduce(0, +), type: .percentageValueType, for: .width)
                 }
-                if r < header { block.backgroundColor = NSColor(white: 0.92, alpha: 1) }
+                // 칸 배경: 원본 칸 배경, 없으면 옛 방식(머리줄 옅은 회색)을 켠 표의 머리줄만
+                if let color = layout?.fill(row: r, column: c).flatMap(RichStyle.color(hex:)) { block.backgroundColor = color }
+                else if r < header, layout?.shadeHeader ?? true { block.backgroundColor = NSColor(white: 0.92, alpha: 1) }
                 let style = NSMutableParagraphStyle()
                 style.textBlocks = [block]
                 style.lineSpacing = 1
@@ -859,6 +866,29 @@ public enum RichDocumentWriter {
         context.restoreGState()
     }
 
+    /// 문단 배경을 문단 폭(본문 폭 전체면 본문 폭)으로 칠한다. 글자보다 먼저 그린다
+    private static func drawShading(storage: NSTextStorage, layout: NSLayoutManager, glyphs: NSRange, width: CGFloat) {
+        let characters = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        let text = storage.string as NSString
+        var location = characters.location
+        while location < NSMaxRange(characters) {
+            let paragraphRange = text.paragraphRange(for: NSRange(location: location, length: 0))
+            defer { location = NSMaxRange(paragraphRange) }
+            let attrs = storage.attributes(at: paragraphRange.location, effectiveRange: nil)
+            guard let shading = attrs[.hanlabongShading] as? DocumentShading, let color = RichStyle.color(hex: shading.colorHex) else { continue }
+            var glyphRange = layout.glyphRange(forCharacterRange: paragraphRange, actualCharacterRange: nil)
+            glyphRange = NSIntersectionRange(glyphRange, glyphs)
+            guard glyphRange.length > 0 else { continue }
+            let first = layout.lineFragmentUsedRect(forGlyphAt: glyphRange.location, effectiveRange: nil)
+            let last = layout.lineFragmentUsedRect(forGlyphAt: NSMaxRange(glyphRange) - 1, effectiveRange: nil)
+            let style = attrs[.paragraphStyle] as? NSParagraphStyle
+            let left = shading.fullWidth ? 0 : (style?.headIndent ?? 0)
+            let right = shading.fullWidth ? width : width + min(0, style?.tailIndent ?? 0)
+            color.setFill()
+            NSRect(x: left, y: first.minY - shading.padTop, width: right - left, height: last.maxY - first.minY + shading.padTop + shading.padBottom).fill()
+        }
+    }
+
     /// 문단 위·아래 구분선을 긋는다(뒤집힌 좌표, 본문 왼쪽 위가 0)
     private static func drawRules(storage: NSTextStorage, layout: NSLayoutManager, glyphs: NSRange, width: CGFloat) {
         let characters = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
@@ -927,6 +957,7 @@ public enum RichDocumentWriter {
                 context.scaleBy(x: 1, y: -1)
                 NSGraphicsContext.saveGraphicsState()
                 NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+                drawShading(storage: storage, layout: layout, glyphs: range, width: m.content.width)
                 layout.drawBackground(forGlyphRange: range, at: .zero)
                 layout.drawGlyphs(forGlyphRange: range, at: .zero)
                 drawRules(storage: storage, layout: layout, glyphs: range, width: m.content.width)

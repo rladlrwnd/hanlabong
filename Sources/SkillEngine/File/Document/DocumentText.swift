@@ -39,6 +39,29 @@ public struct DocumentRun: Equatable, Sendable {
 /// 문단 정렬
 public enum DocumentAlignment: String, Equatable, Sendable { case left, center, right, justify }
 
+/// 문단 배경(PDF의 색칠된 띠 위 글처럼)
+public struct DocumentShading: Equatable, Sendable {
+    /// 배경색 "RRGGBB"
+    public var colorHex: String
+    /// 글자 위·아래로 더 칠하는 폭 pt(띠가 글자보다 두꺼울 때)
+    public var padTop: CGFloat
+    public var padBottom: CGFloat
+    /// true = 문단 들여쓰기와 상관없이 본문 폭 전체를 칠한다
+    public var fullWidth: Bool
+
+    public init(colorHex: String, padTop: CGFloat = 0, padBottom: CGFloat = 0, fullWidth: Bool = true) {
+        self.colorHex = colorHex; self.padTop = padTop; self.padBottom = padBottom; self.fullWidth = fullWidth
+    }
+}
+
+/// 표 칸 하나의 배경색
+public struct DocumentCellFill: Equatable, Sendable {
+    public var row: Int
+    public var column: Int
+    public var colorHex: String
+    public init(row: Int, column: Int, colorHex: String) { self.row = row; self.column = column; self.colorHex = colorHex }
+}
+
 /// 문단 위·아래에 긋는 가로 구분선(PDF의 가로줄을 살린다)
 public struct DocumentRule: Equatable, Sendable {
     /// 선 색 "RRGGBB"
@@ -65,6 +88,15 @@ public struct DocumentTableLayout: Equatable, Sendable {
     public var headerRows = 0
     /// 테두리를 그리는가
     public var borders = true
+    /// 칸 배경색(원본에 있던 것). 비어 있으면 배경 없음
+    public var cellFills: [DocumentCellFill] = []
+    /// 머리줄에 옅은 회색 배경을 깔까(원본 배경을 모를 때 쓰던 옛 방식. PDF에서 온 표는 끈다)
+    public var shadeHeader = true
+
+    /// 이 칸의 배경색
+    public func fill(row: Int, column: Int) -> String? {
+        cellFills.first { $0.row == row && $0.column == column }?.colorHex
+    }
 
     public init(columnWidths: [CGFloat] = [], spans: [DocumentCellSpan] = [], headerRows: Int = 0, borders: Bool = true) {
         self.columnWidths = columnWidths
@@ -125,6 +157,8 @@ public struct DocumentParagraph: Equatable, Sendable {
     /// 문단 위·아래 구분선
     public var ruleAbove: DocumentRule?
     public var ruleBelow: DocumentRule?
+    /// 문단 배경
+    public var shading: DocumentShading?
     /// 첫 줄 들여쓰기(음수 = 내어쓰기)
     public var firstLineIndent: CGFloat = 0
     public var spaceBefore: CGFloat?
@@ -191,6 +225,8 @@ struct PDFLine: Equatable {
     var width: CGFloat
     var fontSize: CGFloat
     var pageHeight: CGFloat
+    /// 쪽 너비(모르면 0)
+    var pageWidth: CGFloat = 0
     /// 줄 안에서 넓게 벌어진 곳으로 나눈 조각(표 칸 찾기용). 비어 있으면 줄 전체가 한 조각.
     var segments: [Segment] = []
 
@@ -214,6 +250,7 @@ enum PDFTextExtractor {
         var rawPages: [String] = []
         var ocrPages = Set<Int>()
         var rules: [PDFRule] = []
+        var fills: [PDFFill] = []
         for index in 0..<document.pageCount {
             guard let page = document.page(at: index) else { continue }
             let bounds = page.bounds(for: .mediaBox)
@@ -230,6 +267,7 @@ enum PDFTextExtractor {
             // 내용 흐름을 직접 훑어 실제 글꼴(굵게·세리프)과 가로 구분선을 찾는다
             let scan = PDFContentScan.scan(page, index: index)
             rules += scan.rules
+            fills += scan.fills
             for line in selection.selectionsByLine() {
                 let rect = line.bounds(for: page)
                 let top = bounds.maxY - rect.maxY, bottom = bounds.maxY - rect.minY
@@ -241,7 +279,7 @@ enum PDFTextExtractor {
                 lines.append(PDFLine(
                     page: index, runs: runs,
                     minX: rect.minX - bounds.minX, top: top, bottom: bottom,
-                    width: rect.width, fontSize: size, pageHeight: bounds.height,
+                    width: rect.width, fontSize: size, pageHeight: bounds.height, pageWidth: bounds.width,
                     segments: segments(of: line, page: page, pageText: pageText, origin: bounds, fontSize: size)
                 ))
             }
@@ -259,7 +297,7 @@ enum PDFTextExtractor {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         // 그래프를 그림으로 잘라 낼 때만 그 쪽을 그린다(글자 인식한 쪽·돌린 쪽은 좌표가 달라 빼고)
         var margins: DocumentMargins?
-        let paragraphs = assemble(lines, rules: rules, margins: &margins) { index in
+        let paragraphs = assemble(lines, rules: rules, fills: fills, margins: &margins) { index in
             guard !ocrPages.contains(index), let page = document.page(at: index), page.rotation % 360 == 0 else { return nil }
             return PageRaster.render(page)
         }
@@ -571,11 +609,13 @@ enum PDFTextExtractor {
         var size: CGFloat
         var lineSpacing: CGFloat?
         var shaped: Bool
+        var minX: CGFloat = 0
+        var maxX: CGFloat = 0
     }
 
     /// `rules`: 쪽 안의 가로 구분선(문단 위·아래 선으로 붙인다). `margins`: 본문 글이 놓인 자리에서 잰 쪽 여백을 돌려준다.
     /// 정렬(가운데·오른쪽·양쪽)·좌우 들여쓰기·줄 간격·문단 사이 간격도 줄들이 놓인 자리에서 잰다(여러 단으로 짠 쪽은 빼고).
-    static func assemble(_ input: [PDFLine], rules: [PDFRule], margins: inout DocumentMargins?,
+    static func assemble(_ input: [PDFLine], rules: [PDFRule], fills: [PDFFill] = [], margins: inout DocumentMargins?,
                          raster: ((Int) -> PageRaster?)? = nil) -> [DocumentParagraph] {
         // 쪽 번호: 쪽 위·아래 가장자리에서 그 높이에 혼자 있는 숫자(나란히 다른 글이 있으면 성적 카드 같은 내용이다)
         let all = input.enumerated().filter { index, line in
@@ -587,7 +627,7 @@ enum PDFTextExtractor {
         }.map(\.element)
         guard !all.isEmpty else { return [] }
         let body = bodySize(of: all)
-        let items = PDFLayout.flow(all, body: body, raster: raster)
+        let items = PDFLayout.flow(all, body: body, raster: raster, fills: fills)
         let lines = items.compactMap { item -> PDFLine? in if case .line(let line) = item { line } else { nil } }
         // 글자 크기 비교는 본문 크기에 대한 비율로(축소한 쪽에서도 같게)
         func sameSize(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < body * 0.06 }
@@ -616,8 +656,12 @@ enum PDFTextExtractor {
             if PDFLayout.isMultiColumn(Array(pageLines.indices), in: pageLines, body: body) { multiColumnPages.insert(page) }
         }
         let wide = lines.filter { !multiColumnPages.contains($0.page) && sameSize($0.fontSize, body) && $0.width >= columnWidth * 0.5 }
-        let columnLeft = wide.map(\.minX).min() ?? 0
-        let columnRight = wide.map { $0.minX + $0.width }.max() ?? 0
+        // 왼쪽 끝은 (여러 단 쪽을 뺀) 모든 줄 중 가장 왼쪽. 오른쪽 끝은 쪽 너비를 알면 왼쪽 여백과 같다고 본다(넘는 줄이 있으면 그 끝)
+        let single = lines.filter { !multiColumnPages.contains($0.page) }
+        let columnLeft = min(single.map(\.minX).min() ?? 0, wide.map(\.minX).min() ?? .greatestFiniteMagnitude)
+        let widest = single.map { $0.minX + $0.width }.max() ?? 0
+        let pageWidth = single.first?.pageWidth ?? 0
+        let columnRight = pageWidth > columnLeft * 2 ? max(pageWidth - columnLeft, widest) : (wide.map { $0.minX + $0.width }.max() ?? 0)
         let canShape = !wide.isEmpty && columnRight - columnLeft > body * 10
         var placements: [Placement] = []
         var currentLines: [PDFLine] = []
@@ -626,7 +670,17 @@ enum PDFTextExtractor {
         func shape(_ paragraph: inout DocumentParagraph, lines all: [PDFLine]) -> Bool {
             // 쪽을 넘어간 문단은 첫 쪽에 놓인 줄로 잰다
             guard canShape, let first = all.first, !multiColumnPages.contains(first.page) else { return false }
-            let group = all.filter { $0.page == first.page }
+            // 같은 높이에 나란히 놓인 조각은 하나의 줄로 묶어서 잰다
+            var group: [PDFLine] = []
+            for line in all where line.page == first.page {
+                if var last = group.last, (line.top + line.bottom) / 2 >= last.top, (line.top + line.bottom) / 2 <= last.bottom {
+                    let right = max(last.minX + last.width, line.minX + line.width)
+                    last.minX = min(last.minX, line.minX); last.width = right - last.minX
+                    group[group.count - 1] = last
+                } else {
+                    group.append(line)
+                }
+            }
             let snap = { (v: CGFloat) -> CGFloat in abs(v) < body * 0.3 ? 0 : (v * 10).rounded() / 10 }
             let lefts = group.map(\.minX), rights = group.map { $0.minX + $0.width }
             // 가운데 정렬: 줄마다 왼쪽·오른쪽 빈 곳이 같다(내어쓴 문단처럼 한쪽만 들어간 줄이 있으면 아니다)
@@ -702,7 +756,8 @@ enum PDFTextExtractor {
             let shaped = shape(&paragraph, lines: group)
             if let first = group.first, let last = group.last {
                 placements.append(Placement(index: paragraphs.count, page: first.page, lastPage: last.page, firstTop: first.top, lastTop: last.top,
-                                            lastBottom: last.bottom, size: first.fontSize, lineSpacing: paragraph.lineSpacing, shaped: shaped))
+                                            lastBottom: last.bottom, size: first.fontSize, lineSpacing: paragraph.lineSpacing, shaped: shaped,
+                                            minX: group.map(\.minX).min() ?? first.minX, maxX: group.map { $0.minX + $0.width }.max() ?? first.minX))
             }
             paragraphs.append(paragraph)
             lineCount = 0
@@ -722,8 +777,15 @@ enum PDFTextExtractor {
                 continue
             }
             var startNew = previous == nil
-            if let prev = previous {
-                let prevEnds = endsSentence(prev.text)
+            // 같은 높이에 바로 옆에 놓인 조각("Name:"과 그 옆 밑줄)은 한 줄이다: 문단을 나누지 않는다
+            let besidePrevious = previous.map { prev in
+                let mid = (line.top + line.bottom) / 2
+                return line.page == prev.page && mid >= prev.top && mid <= prev.bottom && line.minX >= prev.minX + prev.width - body * 0.2
+            } ?? false
+            if let prev = previous, !besidePrevious {
+                // 빈칸 밑줄("____")로 끝난 줄은 서식의 한 칸: 다음 줄과 잇지 않는다
+                let formField = prev.text.trimmingCharacters(in: .whitespaces).hasSuffix("__")
+                let prevEnds = endsSentence(prev.text) || formField
                 let sizeChanged = abs(line.fontSize - prev.fontSize) > body * 0.07
                 // 굵은 짧은 한 줄 다음에 보통 글이 오면 그 줄은 소제목이다
                 let boldLabel = prev.runs.allSatisfy(\.bold) && !line.runs.allSatisfy(\.bold)
@@ -752,6 +814,7 @@ enum PDFTextExtractor {
                         || colorChanged
                         || listStart
                         || outdented
+                        || formField
                         || (prevEnds && (shortPrev || indented || gap > looseGap))
                 }
             }
@@ -776,19 +839,63 @@ enum PDFTextExtractor {
             previous = line
         }
         flush()
-        if canShape { arrange(&paragraphs, placements: placements, rules: rules, body: body, left: columnLeft, right: columnRight,
+        if canShape { arrange(&paragraphs, placements: placements, rules: rules, fills: fills, body: body, left: columnLeft, right: columnRight,
                               pageWidth: nil, lines: lines, margins: &margins) }
+        shade(&paragraphs, placements: placements, fills: fills, body: body, left: columnLeft, right: columnRight)
         return paragraphs
+    }
+
+    /// 색칠된 상자 안에 놓인 문단에 그 배경색을 입힌다(주황 띠 위 흰 글자 같은 것).
+    /// 배경을 못 찾았는데 글자가 흰색에 가까우면, 흰 종이 위에서 안 보이니 기본 글자색으로 되돌린다.
+    private static func shade(_ paragraphs: inout [DocumentParagraph], placements: [Placement], fills: [PDFFill], body: CGFloat,
+                              left: CGFloat, right: CGFloat) {
+        // 상자마다 그 안에 든 문단들(쪽을 넘어간 문단은 빼고)
+        var groups: [Int: [Placement]] = [:]
+        for place in placements where place.page == place.lastPage {
+            let box = CGRect(x: place.minX, y: place.firstTop, width: place.maxX - place.minX, height: place.lastBottom - place.firstTop)
+            let center = CGPoint(x: box.midX, y: box.midY)
+            guard let index = fills.lastIndex(where: { $0.page == place.page && $0.rect.contains(center)
+                && $0.rect.insetBy(dx: -body * 0.3, dy: -body * 0.3).contains(box) }) else { continue }
+            groups[index, default: []].append(place)
+        }
+        for (index, members) in groups {
+            let fill = fills[index]
+            let full = right > left && fill.rect.minX <= left + body && fill.rect.maxX >= right - body
+            let sorted = members.sorted { $0.index < $1.index }
+            for (n, place) in sorted.enumerated() {
+                let top = n == 0 ? max(0, place.firstTop - fill.rect.minY) : 0
+                let bottom = n == sorted.count - 1 ? max(0, fill.rect.maxY - place.lastBottom) : 0
+                paragraphs[place.index].shading = DocumentShading(colorHex: fill.colorHex, padTop: (top * 10).rounded() / 10,
+                                                                  padBottom: (bottom * 10).rounded() / 10, fullWidth: full)
+                // 칠한 폭만큼 문단 간격이 줄어든다(한글·워드에서 배경 여백도 자리를 차지한다)
+                if n == 0, let space = paragraphs[place.index].spaceBefore {
+                    paragraphs[place.index].spaceBefore = max(0, space - top)
+                }
+            }
+            if let last = sorted.last, last.index + 1 < paragraphs.count, let space = paragraphs[last.index + 1].spaceBefore {
+                let bottom = max(0, fill.rect.maxY - last.lastBottom)
+                paragraphs[last.index + 1].spaceBefore = max(0, space - bottom)
+            }
+        }
+        for i in paragraphs.indices where paragraphs[i].shading == nil && paragraphs[i].table == nil {
+            for j in paragraphs[i].runs.indices {
+                if let hex = paragraphs[i].runs[j].colorHex, let value = UInt32(hex, radix: 16),
+                   [16, 8, 0].allSatisfy({ (value >> $0) & 0xFF >= 0xE6 }) {
+                    paragraphs[i].runs[j].colorHex = nil
+                }
+            }
+        }
     }
 
     /// 문단 사이 간격·쪽 여백·구분선을 PDF에 놓였던 자리대로 맞춘다.
     /// 간격은 "앞 문단 마지막 줄 위 → 이 문단 첫 줄 위" 거리에서 앞 줄 높이(글자 크기 × 줄 간격)를 뺀 만큼.
-    private static func arrange(_ paragraphs: inout [DocumentParagraph], placements: [Placement], rules: [PDFRule], body: CGFloat,
+    private static func arrange(_ paragraphs: inout [DocumentParagraph], placements: [Placement], rules: [PDFRule], fills: [PDFFill] = [], body: CGFloat,
                                 left: CGFloat, right: CGFloat, pageWidth: CGFloat?, lines: [PDFLine], margins: inout DocumentMargins?) {
         guard !placements.isEmpty else { return }
         // 한 줄짜리 문단의 줄 간격: 이 문서 본문의 보통 줄 간격
         let spacings = placements.compactMap(\.lineSpacing).sorted()
-        let typical = spacings.isEmpty ? 1.6 : spacings[spacings.count / 2]
+        // 여러 줄 문단이 하나도 없으면(서식처럼 한 줄짜리만) 한 줄 높이로: 줄 사이는 문단 간격이 맡는다
+        let typical = spacings.isEmpty ? 1.2 : spacings[spacings.count / 2]
         var shapedPlacements = placements
         for i in shapedPlacements.indices where shapedPlacements[i].shaped && shapedPlacements[i].lineSpacing == nil {
             shapedPlacements[i].lineSpacing = typical
@@ -798,8 +905,13 @@ enum PDFTextExtractor {
         let pageHeight = lines.first?.pageHeight ?? 842
         let tops = Dictionary(grouping: lines, by: \.page).mapValues { $0.map(\.top).min()! }
         let bottoms = Dictionary(grouping: lines, by: \.page).mapValues { $0.map(\.bottom).max()! }
-        let marginTop = max(tops.values.min() ?? 56, 14)
-        let marginBottom = max(pageHeight - (bottoms.values.max() ?? pageHeight - 56) - 6, 14)
+        // 글 뒤 배경 띠가 쪽 맨 위에 붙어 있으면 그 띠 위끝까지(쪽 맨 위 띠가 여백만큼 내려가지 않게)
+        let bandTops = fills.filter { fill in lines.contains { $0.page == fill.page && fill.rect.contains(CGPoint(x: $0.minX + 1, y: ($0.top + $0.bottom) / 2)) } }.map(\.rect.minY)
+        let textTop = tops.values.min() ?? 56
+        let marginTop = min(max(textTop, 14), max(bandTops.min() ?? .greatestFiniteMagnitude, 0))
+        // 아래 여백은 조금 넉넉히 좁힌다: 글꼴이 바뀌어 줄이 조금씩 길어져도 쪽 맨 아래 글(꼬리 줄 같은 것)이 다음 쪽으로 밀리지 않게.
+        // 쪽 나눔은 문단마다 따로 적혀 있으니 쪽 구성은 그대로다
+        let marginBottom = max(pageHeight - (bottoms.values.max() ?? pageHeight - 56) - body * 3, 14)
         let pageWidthGuess = pageWidth ?? (left + right)  // 단이 가운데 놓였다고 보고 오른쪽 여백 = 왼쪽 여백
         margins = DocumentMargins(top: marginTop, left: max(left, 14), bottom: marginBottom, right: max(pageWidthGuess - right, 14))
 
@@ -815,6 +927,9 @@ enum PDFTextExtractor {
             } else {
                 before = place.firstTop - marginTop        // 쪽 맨 위 문단
             }
+            // 쪽 맨 아래에 붙여 둔 마지막 글(꼬리 줄 같은 것): 바뀐 글꼴로 위 내용이 조금만 길어져도 다음 쪽으로 밀리니 간격을 줄여 둔다
+            let next = n + 1 < shapedPlacements.count ? shapedPlacements[n + 1] : nil
+            if before > body * 4, place.lastBottom > pageHeight * 0.88, next == nil || next!.page != place.lastPage { before *= 0.6 }
             paragraphs[place.index].spaceBefore = max(0, (before * 10).rounded() / 10)
             paragraphs[place.index].spaceAfter = 0
         }
