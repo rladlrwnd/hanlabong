@@ -206,7 +206,7 @@ struct WheelView: View {
             label()
         }
         .frame(width: size, height: size)
-        .modifier(GlassFinish(shape: petal))
+        .modifier(GlassFinish(shape: petal, target: .wheel))
     }
 
     /// 칸 위의 아이콘 + 이름. 준비 안 된 칸은 흐리게.
@@ -270,19 +270,19 @@ struct WheelView: View {
             }
         }
         .frame(width: (g.innerRadius - 6) * 2, height: (g.innerRadius - 6) * 2)
-        .modifier(GlassFinish(shape: circle))
+        .modifier(GlassFinish(shape: circle, target: .wheel))
     }
 }
 
 
-/// 꽃잎들 아래에 깔리는 둥근 판. 창들과 같은 panel 유리(뒤가 대충 보일 정도로 흐림 + 잔 결).
+/// 꽃잎들 아래에 깔리는 둥근 판. 창들과 같은 panel 유리(뒤가 대충 보일 정도로 흐림 + 잔 결)지만, 값은 휠 설정을 따른다.
 struct WheelDisk: View {
     let radius: CGFloat
 
     var body: some View {
         Color.clear
             .frame(width: radius * 2, height: radius * 2)
-            .modifier(GlassFinish(shape: Circle(), surface: .panel))
+            .modifier(GlassFinish(shape: Circle(), surface: .panel, target: .wheel))
             .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
             .allowsHitTesting(false)
     }

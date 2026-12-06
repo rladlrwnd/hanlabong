@@ -19,6 +19,17 @@ package final class FileFeatureController {
     private let notifier = JobNotifier()
     private let watcher = DragWatcher()
     private let wheel = WheelController()
+    /// 설정 › 모양에서 휠·창 유리 값을 바꿀 때 옆에 띄우는 실제 화면
+    lazy var glassPreviewer = FileGlassPreview(
+        layout: { [unowned self] in
+            WheelLayout.layout(mode: .convert, extensions: ["jpg"], containsFolders: false, ai: self.currentAI(),
+                               whatIsAI: self.agents.agent(for: .whatIs).map { AIDestination(name: $0.name, isCloud: !$0.isLocal) },
+                               config: self.wheelConfig.config, recentFolders: RecentFolders.all)
+        },
+        agent: { [unowned self] in
+            self.agents.agent(for: .whatIs) ?? Agent(provider: .ollama, model: "gemma4:12b", detail: "")
+        }
+    )
     private let runner = FileJobRunner()
     private let actions = FileActionPerformer()
     /// 지금 휠에 끌고 온 것(휠 종류를 바꿀 때 다시 쓴다)
@@ -106,7 +117,7 @@ package final class FileFeatureController {
         }
     }
 
-    private func currentAI() -> AIDestination? {
+    func currentAI() -> AIDestination? {
         agents.agent(for: .ocrTypoFix).map { AIDestination(name: $0.name, isCloud: !$0.isLocal) }
     }
 

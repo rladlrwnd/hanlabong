@@ -36,14 +36,14 @@ package struct SettingsInfoRow: Identifiable {
 
 /// 일반 탭에 기능 모듈이 채워 넣는 부분: 모양 미리보기, 단축키 안내, 정보 줄.
 package struct GeneralSettingsExtras {
-    /// 유리 모양 슬라이더를 잡았을 때(true)/놓았을 때(false)
-    package var appearanceEditing: (Bool) -> Void
+    /// 유리 모양 슬라이더를 잡았을 때(true)/놓았을 때(false). 어느 대상(글자 팝업/파일 휠/창)의 값인지도 같이 준다.
+    package var appearanceEditing: (GlassTarget, Bool) -> Void
     package var shortcuts: [SettingsInfoRow]
     package var info: [SettingsInfoRow]
     /// 기능 모듈이 통째로 넣는 섹션(예: 파일 기능 켜기/끄기). `Section { … }`을 담은 뷰를 돌려준다.
     package var sections: [() -> AnyView]
 
-    package init(appearanceEditing: @escaping (Bool) -> Void = { _ in }, shortcuts: [SettingsInfoRow] = [], info: [SettingsInfoRow] = [], sections: [() -> AnyView] = []) {
+    package init(appearanceEditing: @escaping (GlassTarget, Bool) -> Void = { _, _ in }, shortcuts: [SettingsInfoRow] = [], info: [SettingsInfoRow] = [], sections: [() -> AnyView] = []) {
         self.appearanceEditing = appearanceEditing
         self.shortcuts = shortcuts
         self.info = info
@@ -63,6 +63,9 @@ package final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let tabs: [SettingsTab]
     private let agents: AgentStore
     private let extras: GeneralSettingsExtras
+    #if DEBUG
+    package var extrasForDebug: GeneralSettingsExtras { extras }
+    #endif
     private let general = GeneralSettings()
     private let selection: TabSelection
 
@@ -470,22 +473,55 @@ private struct KeyRow: View {
     }
 }
 
+/// 고른 대상 하나의 흐림·틴트·밝기. 대상마다 저장 키가 달라서, 대상을 바꾸면 새로 만든다(.id).
+private struct GlassSliders: View {
+    let target: GlassTarget
+    let onEditing: (GlassTarget, Bool) -> Void
+    @AppStorage private var blur: Double
+    @AppStorage private var tint: Double
+    @AppStorage private var brightness: Double
+    @AppStorage private var followSystem: Bool
+
+    init(target: GlassTarget, onEditing: @escaping (GlassTarget, Bool) -> Void) {
+        self.target = target
+        self.onEditing = onEditing
+        _blur = AppStorage(wrappedValue: PopupGlass.defaultBlur, target.blurKey)
+        _tint = AppStorage(wrappedValue: PopupGlass.defaultTint, target.tintKey)
+        _brightness = AppStorage(wrappedValue: PopupGlass.defaultBrightness, target.brightnessKey)
+        _followSystem = AppStorage(wrappedValue: PopupGlass.defaultFollowSystem, target.followSystemKey)
+    }
+
+    var body: some View {
+        let editing = { (active: Bool) in onEditing(target, active) }
+        HapticSlider(title: L("흐림", "Blur"), value: $blur, onEditing: editing)
+        HapticSlider(title: L("틴트", "Tint"), value: $tint, onEditing: editing)
+        Toggle(L("밝기를 맥의 라이트/다크 모드에 맞추기", "Match brightness to light/dark mode"), isOn: $followSystem)
+            .onChange(of: followSystem) { _, _ in editing(true); editing(false) }
+        HapticSlider(title: L("밝기", "Brightness"), value: $brightness, disabled: followSystem, onEditing: editing)
+    }
+}
+
 private struct GeneralTab: View {
     @ObservedObject var general: GeneralSettings
     let extras: GeneralSettingsExtras
-    @AppStorage(PopupGlass.blurKey) private var blur = PopupGlass.defaultBlur
-    @AppStorage(PopupGlass.tintKey) private var tint = PopupGlass.defaultTint
-    @AppStorage(PopupGlass.brightnessKey) private var brightness = PopupGlass.defaultBrightness
-    @AppStorage(PopupGlass.followSystemKey) private var followSystem = PopupGlass.defaultFollowSystem
     @AppStorage(AppAccent.key) private var accentHex = AppAccent.defaultHex
+    /// 모양 슬라이더가 지금 어느 대상의 값을 보여주는지(레버)
+    @AppStorage("glassSettingsTarget") private var target: GlassTarget = .popup
 
     var body: some View {
         Form {
             Section {
-                HapticSlider(title: L("흐림", "Blur"), value: $blur, onEditing: extras.appearanceEditing)
-                HapticSlider(title: L("틴트", "Tint"), value: $tint, onEditing: extras.appearanceEditing)
-                Toggle(L("밝기를 맥의 라이트/다크 모드에 맞추기", "Match brightness to light/dark mode"), isOn: $followSystem)
-                HapticSlider(title: L("밝기", "Brightness"), value: $brightness, disabled: followSystem, onEditing: extras.appearanceEditing)
+                Picker(L("대상", "Applies to"), selection: $target) {
+                    ForEach(GlassTarget.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: target) { _, value in
+                    // 레버를 바꾸면 그 대상 미리보기를 잠깐 띄워 준다
+                    extras.appearanceEditing(value, true)
+                    extras.appearanceEditing(value, false)
+                }
+                GlassSliders(target: target, onEditing: extras.appearanceEditing)
+                    .id(target)
                 HStack {
                     ColorPicker(L("강조색 (휠에서 고른 칸)", "Accent (highlighted wheel slot)"), selection: Binding(
                         get: { AppAccent.color(accentHex) },
@@ -496,14 +532,14 @@ private struct GeneralTab: View {
                     }
                 }
                 HStack {
-                    Text(L("슬라이더를 움직이면 설정 창 옆에 팝업이 떠서 바로 보여줘요.", "Move a slider and a preview popup appears next to Settings."))
+                    Text(L("슬라이더를 움직이면 설정 창 옆에 고른 대상이 실제 모양 그대로 떠요.", "Move a slider and the chosen item appears next to Settings, exactly as it looks."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button(L("기본값", "Defaults")) {
-                        PopupGlass.resetToDefaults()
-                        extras.appearanceEditing(true)
-                        extras.appearanceEditing(false)
+                    Button(L("\(target.title) 기본값", "Reset \(target.title)")) {
+                        PopupGlass.resetToDefaults(target)
+                        extras.appearanceEditing(target, true)
+                        extras.appearanceEditing(target, false)
                     }
                 }
             } header: {

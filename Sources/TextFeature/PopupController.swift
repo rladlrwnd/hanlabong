@@ -65,6 +65,13 @@ package final class PopupController {
         }
     }
 
+    #if DEBUG
+    /// 개발용: 미리보기와 나란히 비교하려고 실제 팝업을 아무 글자로 띄운다
+    package func debugShow(text: String, at bounds: CGRect) {
+        show(selection: CapturedSelection(text: text, bounds: bounds, source: .clipboard), targetApp: nil)
+    }
+    #endif
+
     // MARK: - 열기
 
     package func show(selection: CapturedSelection?, targetApp: NSRunningApplication?) {

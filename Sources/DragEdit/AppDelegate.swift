@@ -11,8 +11,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let skills = SkillStore()
     private let agents = AgentStore()
     private lazy var popup = PopupController(store: skills, agents: agents)
+    private lazy var popupPreview = AppearancePreview(store: skills, agents: agents)
     private lazy var settings: SettingsWindowController = {
-        var extras = TextFeatureSettings.generalExtras()
+        var extras = TextFeatureSettings.generalExtras(preview: popupPreview)
+        // 모양 미리보기: 고른 대상(글자 팝업/파일 휠/창)만 띄우고 나머지는 바로 숨긴다
+        extras.appearanceEditing = { [unowned self] target, active in
+            if active {
+                if target != .popup { self.popupPreview.hideNow() }
+                self.fileFeature.hideGlassPreview(except: target)
+            }
+            if target == .popup { self.popupPreview.editing(active) } else { self.fileFeature.glassPreview(target, active: active) }
+        }
         extras.sections.append(FileFeatureSettings.section)
         return SettingsWindowController(
             tabs: [TextFeatureSettings.skillsTab(store: skills, agents: agents)] + fileFeature.settingsTabs() + [fileFeature.historyTab()],
@@ -30,6 +39,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var isCapturing = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 유리 모양이 대상별(글자 팝업/파일 휠/창)로 나뉘기 전의 값을 세 대상의 시작값으로 옮긴다
+        PopupGlass.migrateLegacyValues()
+        #if DEBUG
+        installGlassPreviewDebugHook()
+        #endif
         skills.refresh()
         _ = popup
         setUpStatusItem()
@@ -168,3 +182,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.runModal()
     }
 }
+
+#if DEBUG
+extension AppDelegate {
+    /// 개발용(Hanlabong Dev만): 화면을 누르지 않고 모양 미리보기를 확인하려고, 터미널에서
+    /// `swift -e` 등으로 "app.dragedit.debug.glassPreview"(object: popup/wheel/window) 알림을 보내면
+    /// 설정 › 일반을 열고 그 대상 미리보기를 띄운다(5초 동안).
+    fileprivate func installGlassPreviewDebugHook() {
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("app.dragedit.debug.glassPreview"), object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, let raw = note.object as? String, let target = GlassTarget(rawValue: raw) else { return }
+                self.settings.show(tab: SettingsWindowController.generalTabID)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    self.settings.extrasForDebug.appearanceEditing(target, true)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.settings.extrasForDebug.appearanceEditing(target, false) }
+                }
+            }
+        }
+        // 비교용: 실제 글자 팝업을 화면 왼쪽 위쯤에 띄운다
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("app.dragedit.debug.realPopup"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let screen = NSScreen.main?.visibleFrame else { return }
+                self.popup.debugShow(text: L("미리보기 — 실제 팝업이 이렇게 보여요", "Preview — this is how the popup looks"),
+                                     at: CGRect(x: screen.minX + 700, y: screen.maxY - 200, width: 80, height: 20))
+            }
+        }
+    }
+}
+#endif

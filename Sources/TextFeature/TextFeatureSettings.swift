@@ -11,9 +11,10 @@ package enum TextFeatureSettings {
         }
     }
 
-    package static func generalExtras() -> GeneralSettingsExtras {
+    /// `preview`: 글자 팝업 유리 미리보기. 다른 대상(휠·창) 미리보기는 앱이 따로 이어 붙인다.
+    package static func generalExtras(preview: AppearancePreview) -> GeneralSettingsExtras {
         GeneralSettingsExtras(
-            appearanceEditing: { AppearancePreview.shared.editing($0) },
+            appearanceEditing: { target, active in if target == .popup { preview.editing(active) } },
             shortcuts: [
                 SettingsInfoRow(L("팝업 열기", "Open popup"), "⌥ Space"),
                 SettingsInfoRow(L("스킬 실행", "Run skill"), L("⌘1 ~ ⌘9 · 숫자 · ↑↓ + ⏎", "⌘1–⌘9 · numbers · ↑↓ + ⏎")),
