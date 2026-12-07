@@ -1,0 +1,73 @@
+/* 비교용: 글은 그대로, 디자인만 보고서대로 바꾼 판. html.v2 일 때만 적용 */
+:root { --v2-surface: #ffffff; --v2-edge: #e6e0d6; --v2-head: "IBM Plex Sans KR", -apple-system, "Apple SD Gothic Neo", sans-serif; --v2-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace; --v2-mark: #e85d00; --v2-markink: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --v2-surface: #1c1c1f; --v2-edge: #34343a; } }
+:root[data-theme="dark"] { --v2-surface: #1c1c1f; --v2-edge: #34343a; }
+
+/* 3. 유리 효과 걷어내기: 흐림 전부 끄고, 반투명 대신 불투명 단색 */
+html.v2 *, html.v2 *::before, html.v2 *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html.v2 { --card: var(--v2-surface); --glass: var(--v2-surface); --glass-edge: var(--v2-edge); --line: var(--v2-edge); --wglass: var(--v2-surface); --wdisk: var(--v2-surface); }
+html.v2 nav { background: var(--paper); }
+
+/* 3. 빛 번짐 배경 5곳 지우기 */
+html.v2 .hero::before, html.v2 .cta::before, html.v2 .subhero::before { display: none; }
+html.v2 .merge, html.v2 .mini { background: var(--v2-surface); border: 1px solid var(--v2-edge); }
+
+/* 3. 도는 빛줄기·무지개 구슬·빛 그림자·✦ 빼기 */
+html.v2 .pdbar::before, html.v2 .pdbar::after, html.v2 .glowbox::before, html.v2 .glowbox::after { display: none; }
+html.v2 .tdpop.writing { box-shadow: none; border-color: var(--v2-mark); }
+html.v2 .pdorb, html.v2 .tdorb { background: none; box-shadow: none; -webkit-mask: none; mask: none; border: 2px solid var(--sub); border-top-color: transparent; }
+html.v2 .mergelogo { filter: none; }
+html.v2 .spark { display: none !important; }
+
+/* 5. 모양 규칙: 둥글기 두 단계(6px·12px), 큰 그림자 없음, 알약 없음 */
+html.v2 { --shadow: 0 1px 0 var(--v2-edge); }
+html.v2 .stage, html.v2 .tdwin, html.v2 .wdwin, html.v2 .pdwin, html.v2 .merge, html.v2 .cta, html.v2 .mini,
+html.v2 .addon, html.v2 .pagecard, html.v2 .startband, html.v2 .card, html.v2 .wcard, html.v2 .fmt, html.v2 .stat, html.v2 .pv,
+html.v2 .tdpop, html.v2 .contactpop, html.v2 .wipanel, html.v2 .mtable, html.v2 .faq details, html.v2 .tsteps li, html.v2 .cmpcol { border-radius: 12px !important; box-shadow: none; }
+html.v2 .soon, html.v2 .lang, html.v2 .contactbtn, html.v2 .cta .btn, html.v2 .cta .alt, html.v2 .hero .chipsrow > span, html.v2 .tdsteps span,
+html.v2 .addon .badge, html.v2 .democap .tag, html.v2 .tdagent, html.v2 .nextpages a, html.v2 .wimode, html.v2 .mrow em,
+html.v2 .ocrfoot .apply, html.v2 .key, html.v2 .tile .box, html.v2 .addon .ic, html.v2 .file .icon, html.v2 .contactpop a, html.v2 .toast, html.v2 .tdlist div, html.v2 .tdout { border-radius: 6px !important; }
+html.v2 .tile .box { box-shadow: none; }
+
+/* 4. 구역 공식 깨기: 작은 주황 머리말 지우기 */
+html.v2 .eyebrow { display: none; }
+html.v2 .hero .chipsrow > span { background: transparent; font-family: var(--v2-mono); font-size: 13px; }
+
+/* 7. 카드 격자의 '연한 색 상자 안 선 아이콘' 빼기, 떠오르는 효과 빼기 */
+html.v2 .pagecard .ic { background: none; width: auto; height: auto; justify-content: start; }
+html.v2 .pagecard { grid-template-columns: 32px 1fr; transition: border-color .2s; }
+html.v2 .pagecard:hover, html.v2 .startband:hover { transform: none; box-shadow: none; }
+html.v2 .startband { background: var(--v2-surface); }
+html.v2 .cmpcol.plus { background: var(--v2-surface); }
+
+/* 6. 무한 반복 멈추기: 합치기 장면 한 번만, 튀는 곡선 대신 평범한 곡선 */
+html.v2 .merge.play .tile, html.v2 .merge.play .tile .box, html.v2 .merge.play .mergelogo, html.v2 .merge.play .burst, html.v2 .merge.play .mergetext { animation-iteration-count: 1; }
+html.v2 .contactpop, html.v2 .tdpop, html.v2 .wipanel, html.v2 .pdfield, html.v2 .ocrrow, html.v2 .pdrail span { transition-timing-function: ease-out !important; }
+
+/* 파일 아이콘: 135도 그라데이션 대신 단색, 보라 영상 아이콘은 짙은 회색 */
+html.v2 .file .icon::after { display: none; }
+html.v2 .file .icon { box-shadow: none !important; }
+html.v2 .icon[style*="#4c8dff"] { background: #2f6bd8 !important; }
+html.v2 .icon[style*="#7b6cff"] { background: #3b3b42 !important; }
+html.v2 .icon[style*="#7cc7ff"] { background: #4b9be0 !important; }
+html.v2 .icon[style*="#9ad48a"] { background: #2f9460 !important; }
+html.v2 .icon[style*="#ff5e5e"] { background: #d23a2f !important; }
+html.v2 .icon[style*="#ff9a5a"] { background: #e2662a !important; }
+html.v2 .icon[style*="#ffb36b"] { background: #e8811f !important; }
+
+/* 1순위 보조: 제목 서체 하나 정하고, 첫 화면을 왼쪽 정렬로 */
+html.v2 h1, html.v2 h2, html.v2 h3, html.v2 .startband b { font-family: var(--v2-head); letter-spacing: -.01em; }
+html.v2 h1 { font-weight: 700; letter-spacing: -.02em; }
+html.v2 .hero { text-align: left; }
+html.v2 .hero .lead { margin: 0; }
+html.v2 .hero .chipsrow { justify-content: flex-start; }
+html.v2 .key kbd, html.v2 .tdkey kbd, html.v2 .keylist kbd, html.v2 kbd { font-family: var(--v2-mono) !important; }
+
+/* PDF 시연: 원본 앱처럼 둥근 단추 유지, 폭은 다른 시연 박스와 같은 980px */
+html.v2 .pdfdemo { max-width: 980px; margin-left: auto; margin-right: auto; }
+html.v2 .pdbar { border-radius: 22px; }
+
+/* 정렬: 메뉴·제목·글·박스를 모두 같은 980px 세로줄에 맞춤 */
+html.v2 .wrap { width: min(980px, 100% - 32px); }
+html.v2 .democap { margin-left: 0; margin-right: 0; }
+html.v2 .hero h1, html.v2 .hero .lead, html.v2 .hero .chipsrow { padding-left: 0 !important; padding-right: 0 !important; }

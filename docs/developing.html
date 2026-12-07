@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko" class="v2">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Developing · 한라봉</title>
+<meta name="description" content="대학생의 모든 파일, 한라봉 하나로. 파일을 끌고 키 하나로 바꾸고 고치는 맥 앱. 업로드 없이 내 맥에서.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:title" content="Developing · 한라봉">
+<meta property="og:image" content="https://rladlrwnd.github.io/hanlabong/og.png">
+<meta property="og:description" content="대학생의 모든 파일, 한라봉 하나로. 파일을 끌고 키 하나로 바꾸고 고치는 맥 앱. 업로드 없이 내 맥에서.">
+<meta property="og:url" content="https://rladlrwnd.github.io/hanlabong/developing.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@500;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="redesign.css">
+<link rel="stylesheet" href="v2.css?v=1796543531">
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15.5" fill="#f26a00"/><circle cx="16" cy="16" r="13.6" fill="#fff3e2"/><path d="M15.88 12.19 L12.95 5.12 A11.30 11.30 0 0 1 19.05 5.12 L16.12 12.19 A3.81 3.81 0 0 0 15.88 12.19Z" fill="#ffe0a0" stroke="#ffe0a0" stroke-width="1.4" stroke-linejoin="round"/><path d="M18.61 13.23 L21.54 6.15 A11.30 11.30 0 0 1 25.85 10.46 L18.77 13.39 A3.81 3.81 0 0 0 18.61 13.23Z" fill="#ff9a2e" stroke="#ff9a2e" stroke-width="1.4" stroke-linejoin="round"/><path d="M19.81 15.88 L26.88 12.95 A11.30 11.30 0 0 1 26.88 19.05 L19.81 16.12 A3.81 3.81 0 0 0 19.81 15.88Z" fill="#ff9a2e" stroke="#ff9a2e" stroke-width="1.4" stroke-linejoin="round"/><path d="M18.77 18.61 L25.85 21.54 A11.30 11.30 0 0 1 21.54 25.85 L18.61 18.77 A3.81 3.81 0 0 0 18.77 18.61Z" fill="#ff9a2e" stroke="#ff9a2e" stroke-width="1.4" stroke-linejoin="round"/><path d="M16.12 19.81 L19.05 26.88 A11.30 11.30 0 0 1 12.95 26.88 L15.88 19.81 A3.81 3.81 0 0 0 16.12 19.81Z" fill="#ff9a2e" stroke="#ff9a2e" stroke-width="1.4" stroke-linejoin="round"/><path d="M13.39 18.77 L10.46 25.85 A11.30 11.30 0 0 1 6.15 21.54 L13.23 18.61 A3.81 3.81 0 0 0 13.39 18.77Z" fill="#ff9a2e" stroke="#ff9a2e" stroke-width="1.4" stroke-linejoin="round"/><path d="M12.19 16.12 L5.12 19.05 A11.30 11.30 0 0 1 5.12 12.95 L12.19 15.88 A3.81 3.81 0 0 0 12.19 16.12Z" fill="#ff9a2e" stroke="#ff9a2e" stroke-width="1.4" stroke-linejoin="round"/><path d="M13.23 13.39 L6.15 10.46 A11.30 11.30 0 0 1 10.46 6.15 L13.39 13.23 A3.81 3.81 0 0 0 13.23 13.39Z" fill="#ff9a2e" stroke="#ff9a2e" stroke-width="1.4" stroke-linejoin="round"/></svg><span data-ko>한라봉</span><span data-en>Hanlabong</span></a>
+    <div class="links"><a href="wheel.html"><span data-ko>한라봉 휠</span><span data-en>Wheel</span></a><a href="dragedit.html"><span data-ko>드래그에딧</span><span data-en>DragEdit</span></a><a href="wordpro.html"><span data-ko>WordPro</span><span data-en>WordPro</span></a><a href="developing.html" class="on"><span data-ko>Developing</span><span data-en>Developing</span></a><a href="start.html"><span data-ko>시작하기</span><span data-en>Get started</span></a></div>
+    <div class="contact">
+      <button type="button" class="contactbtn" aria-expanded="false" aria-controls="contactpop"><span data-ko>문의</span><span data-en>Contact</span></button>
+      <div class="contactpop" id="contactpop" role="dialog" aria-label="Contact">
+        <p><span data-ko>궁금한 점, 버그, 바라는 기능 무엇이든 편하게 연락 주세요.</span><span data-en>Questions, bugs or ideas? Get in touch anytime.</span></p>
+        <a class="cmail" data-u="danielkim0894" data-d="gmail.com" href="#"><b><span data-ko>메일 보내기</span><span data-en>Email</span></b><span class="addr"></span></a>
+        <a class="cgit" href="https://github.com/rladlrwnd/hanlabong/issues/new" target="_blank" rel="noopener"><b><span data-ko>GitHub에 남기기</span><span data-en>Open a GitHub issue</span></b><span><span data-ko>버그·기능 제안을 공개로 남기고 같이 봐요</span><span data-en>Public bug reports and feature requests</span></span></a>
+      </div>
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="ko">한국어</button><button type="button" data-lang="en">EN</button>
+    </div>
+    <a class="soon" href="https://github.com/rladlrwnd/hanlabong/releases/latest"><span data-ko>다운로드</span><span data-en>Download</span></a>
+  </div>
+</nav>
+<header class="hero">
+  <div class="wrap">
+    <h1><span data-ko>암실 없이,<br>현상.</span><span data-en>Develop.<br>No darkroom required.</span></h1>
+    <p class="lead"><span data-ko>노출, 색, 톤 커브. 슬라이더 몇 번이면 사진이 달라집니다. 마음에 든 값은 휠 칸이 되니, 다음부턴 놓기만 하면 되죠.</span><span data-en>Exposure, color, tone curve. A few sliders and your photo looks new. Your favorite settings become wheel segments, so next time you just drop.</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hbsec">
+    <div class="demo" data-scene="develop">
+      <div class="fit" data-w="980" data-h="560"><div class="stage"></div></div>
+      <div class="steps"><span data-ko>사진 열기</span><span data-en>Open</span><span data-ko>빛·색 맞추기, 톤 커브</span><span data-en>Light, color, tone curve</span><span data-ko>누르고 있으면 원본</span><span data-en>Press and hold for before</span><span data-ko>저장 · 원본 옆 _dev</span><span data-en>Save · _dev beside the original</span></div>
+    </div>
+    <ul class="hblist">
+      <li><b><span data-ko>빛.</span><span data-en>Light.</span></b><span class="d"><span data-ko>노출, 대비, 하이라이트, 섀도, 화이트, 블랙.</span><span data-en>Exposure, contrast, highlights, shadows, whites, blacks.</span></span></li>
+      <li><b><span data-ko>색.</span><span data-en>Color.</span></b><span class="d"><span data-ko>색온도, 색조, 생동감, 채도, 흑백. 색조 편집으로 색마다 색조·채도·밝기.</span><span data-en>Temp, tint, vibrance, saturation, black &amp; white. The color mixer adjusts hue, saturation and luminance per color.</span></span></li>
+      <li><b><span data-ko>톤 커브.</span><span data-en>Tone curve.</span></b><span class="d"><span data-ko>히스토그램 위에 점을 찍고 끌면 됩니다. 두 번 누르면 점이 사라지죠.</span><span data-en>Click the histogram to add a point, then drag it. Double-click to remove it.</span></span></li>
+      <li><b><span data-ko>효과.</span><span data-en>Effects.</span></b><span class="d"><span data-ko>선명도, 비네트, 그레인.</span><span data-en>Clarity, vignette, grain.</span></span></li>
+    </ul>
+  </section>
+
+  <section class="hbsec">
+    <h2><span data-ko>창을 열 필요도 없이.</span><span data-en>No window required.</span></h2>
+    <p class="lead2"><span data-ko>사진을 끌다가 <kbd class="k">⌘</kbd> › 현상. 프리셋 칸에 놓으면 창 하나 안 열고 끝납니다. 더 만지고 싶을 땐 "…" 칸으로.</span><span data-en>Drag a photo, press <kbd class="k">⌘</kbd> › Develop. Drop it on a preset and you’re done without opening a single window. Want to tweak more? Drop it on “…”.</span></p>
+    <div class="demo" data-scene="wheel" data-cfg="dev">
+      <div class="fit" data-w="980" data-h="540"><div class="stage"></div></div>
+    </div>
+    <ul class="hblist">
+      <li><b><span data-ko>단골 맛 세 가지.</span><span data-en>Three house flavors.</span></b><span class="d"><span data-ko>처음엔 자연스럽게, 따뜻한 필름, 흑백. 지금 값을 원하는 칸에 저장해 나만의 휠로.</span><span data-en>Natural, Warm Film and B&amp;W to start. Save your current settings to any segment and make the wheel your own.</span></span></li>
+      <li><b><span data-ko>여러 장도 한 번에.</span><span data-en>Many at once.</span></b><span class="d"><span data-ko>여러 장을 열면 아래에 필름 줄이 생깁니다. "모두에" 한 번이면 같은 값이 전부에.</span><span data-en>Open several photos and a filmstrip appears. One click on “To all” gives every one the same look.</span></span></li>
+    </ul>
+  </section>
+
+  <section class="hbsec">
+    <h2><span data-ko>내보내기.</span><span data-en>Export.</span></h2>
+    <p class="lead2"><span data-ko>저장하면 원본 옆에 _dev로. 크기와 형식, 위치까지 정하고 싶다면 <kbd class="k">⇧</kbd> <kbd class="k">⌘</kbd> <kbd class="k">E</kbd>.</span><span data-en>Save puts a _dev copy beside the original. For size, format and location, export with <kbd class="k">⇧</kbd> <kbd class="k">⌘</kbd> <kbd class="k">E</kbd>.</span></p>
+    <ul class="hblist">
+      <li><b><span data-ko>크기.</span><span data-en>Size.</span></b><span class="d"><span data-ko>원래 크기, 긴 변, 가로 × 세로 안에, 비율, 백만 화소.</span><span data-en>Original, long edge, width × height, percentage, megapixels.</span></span></li>
+      <li><b><span data-ko>선명하게.</span><span data-en>Sharpen.</span></b><span class="d"><span data-ko>화면용, 인화지용(무광 인화지 등)으로 낮게·보통·높게.</span><span data-en>Screen or print (matte paper and more), low, standard or high.</span></span></li>
+      <li><b><span data-ko>워터마크.</span><span data-en>Watermark.</span></b><span class="d"><span data-ko>글자 워터마크를 네 모서리나 가운데에.</span><span data-en>A text watermark in any corner or the center.</span></span></li>
+      <li><b><span data-ko>이름과 정보.</span><span data-en>Names and metadata.</span></b><span class="d"><span data-ko>새 이름에 번호까지 한꺼번에. 메타데이터는 남길 것만 고르면 되죠.</span><span data-en>Rename with numbers in one go. Keep only the metadata you choose.</span></span></li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div data-ko>한라봉 · MIT 라이선스 · <a href="https://github.com/rladlrwnd/hanlabong">GitHub</a> · 시연 화면은 실제 앱 화면을 따라 그린 것이에요.</div>
+    <div data-en>Hanlabong · MIT License · <a href="https://github.com/rladlrwnd/hanlabong">GitHub</a> · The demos are drawn after the real app screens.</div>
+  </div>
+</footer>
+<script src="app.js?v=1796543936" charset="utf-8"></script>
+</body>
+</html>
